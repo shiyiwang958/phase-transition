@@ -1,0 +1,72 @@
+{
+  "feature_dim": 6,
+  "feature_layout": [
+    "initial_point",
+    "initial_vector"
+  ],
+  "inside_simplex_count": 620,
+  "inside_simplex_fraction": 0.124,
+  "k": 3,
+  "label_counts": [
+    677,
+    2747,
+    1576
+  ],
+  "num_samples": 5000,
+  "num_test_samples": 500,
+  "num_train_samples": 4000,
+  "num_val_samples": 500,
+  "plane_distribution": "isotropic Gaussian in tangent coordinates",
+  "plane_variance": 1.0,
+  "posterior": [
+    0.14107611060171243,
+    0.5510869982776785,
+    0.3078368911206092
+  ],
+  "posterior_index": 33,
+  "quadrature_order": 128,
+  "seed": 20250646,
+  "simplex_tangent_basis": [
+    [
+      -0.816496580927726,
+      -1.4073044408186236e-16
+    ],
+    [
+      0.408248290463863,
+      -0.7071067811865477
+    ],
+    [
+      0.408248290463863,
+      0.7071067811865474
+    ]
+  ],
+  "split_counts": {
+    "test": 500,
+    "train": 4000,
+    "val": 500
+  },
+  "split_label_counts": {
+    "test": [
+      73,
+      271,
+      156
+    ],
+    "train": [
+      547,
+      2199,
+      1254
+    ],
+    "val": [
+      57,
+      277,
+      166
+    ]
+  },
+  "split_seed": 20250647,
+  "steps": 40,
+  "t_end": 10.0,
+  "target_dim": 3,
+  "test_frac": 0.09999999999999995,
+  "train_frac": 0.8,
+  "val_frac": 0.1
+}

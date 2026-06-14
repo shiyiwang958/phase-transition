@@ -1,0 +1,1 @@
+{"lr-AdamW": 0.001, "trainer/global_step": 399, "_timestamp": 1781364882.2102604, "_runtime": 16.80639934539795, "_step": 339, "val_loss": 0.0871918573975563, "val_acc": 0.9700000286102295, "epoch": 99, "train_loss_epoch": 0.05917731299996376, "train_acc_epoch": 0.9850000143051147, "train_loss_step": 0.03718101605772972, "train_acc_step": 1.0, "_wandb": {"runtime": 16}}

@@ -1,0 +1,29 @@
+data:
+  dir: dataset/single_posterior/data
+  use_multi_posterior: true
+
+model:
+  hidden_dim: 128
+  dropout: 0.0
+
+optimizer:
+  lr: 0.001
+  weight_decay: 0.0001
+
+training:
+  batch_size: 256
+  num_workers: 0
+  max_epochs: 500
+  seed: 20240613
+  accelerator: auto
+  devices: auto
+  deterministic: false
+  log_every_n_steps: 10
+
+logging:
+  checkpoint_dir: /n/netscratch/albergo_lab/Everyone/frank/phase_transition_ckpts/multi
+  use_wandb: true
+  wandb_entity: fwang958-harvard-university
+  wandb_project: phase-transition
+  wandb_name: multi-posterior-mlp
+

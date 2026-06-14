@@ -1,0 +1,4 @@
+Generated 1000 initial points on the simplex plane (119 inside the simplex).
+Computing initial vectors and RK4 endpoints with 64 worker(s), t_end=10, steps=40.
+Wrote dataset to /n/home03/sw958/project_1/phase_transitions/dataset/single_posterior/data. Label counts: vertex_1: 603, vertex_2: 294, vertex_3: 103.
+

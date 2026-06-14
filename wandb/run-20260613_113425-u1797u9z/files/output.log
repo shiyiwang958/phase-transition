@@ -1,0 +1,72 @@
+/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/lightning_fabric/plugins/environments/slurm.py:204: The `srun` command is available on your system but is not used. HINT: If your intention is to run Lightning on SLURM, prepend your python command with `srun` like so: srun python train.py ...
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+You are using a CUDA device ('NVIDIA H100 80GB HBM3') that has Tensor Cores. To properly utilize them, you should set `torch.set_float32_matmul_precision('medium' | 'high')` which will trade-off precision for performance. For more details, read https://pytorch.org/docs/stable/generated/torch.set_float32_matmul_precision.html#torch.set_float32_matmul_precision
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1m   [22m┃[1m Name  [22m┃[1m Type [22m┃[1m Params [22m┃[1m Mode  [22m┃[1m FLOPs [22m┃
+┡━━━╇━━━━━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ model │ MLP  │  4.8 K │ train │     0 │
+└───┴───────┴──────┴────────┴───────┴───────┘
+[1mTrainable params[22m: 4.8 K
+[1mNon-trainable params[22m: 0
+[1mTotal params[22m: 4.8 K
+[1mTotal estimated model params size (MB)[22m: 0
+[1mModules in train mode[22m: 9
+[1mModules in eval mode[22m: 0
+[1mTotal FLOPs[22m: 0
+/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/connectors/data_connector.py:434: The 'val_dataloader' does not have many workers which may be a bottleneck. Consider
+increasing the value of the `num_workers` argument` to `num_workers=23` in the `DataLoader` to improve performance.
+/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/connectors/data_connector.py:434: The 'train_dataloader' does not have many workers which may be a bottleneck. Consider
+increasing the value of the `num_workers` argument` to `num_workers=23` in the `DataLoader` to improve performance.
+/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/loops/fit_loop.py:317: The number of training batches (4) is smaller than the logging interval Trainer(log_every_n_steps=10). Set a
+lower value for log_every_n_steps if you want to see logs for the training epoch.
+Epoch 32/99 [38m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[39m 4/4 0:00:00 • 0:00:00 277.31it/s [3mv_num: 7u9z train_loss_step: 0.286 train_acc_step: 0.875 val_loss: 0.321 val_acc: 0.840 train_loss_epoch: 0.243              
+
+                                                                                      [3mtrain_acc_epoch: 0.983                                                                                                       
+`Trainer.fit` stopped: `max_epochs=100` reached.
+Traceback (most recent call last):
+  File "/n/home03/sw958/project_1/phase_transitions/train.py", line 296, in <module>
+    main()
+  File "/n/home03/sw958/project_1/phase_transitions/train.py", line 289, in main
+    trainer.fit(model, train_dataloaders=train_loader, val_dataloaders=val_loader)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/trainer.py", line 584, in fit
+    call._call_and_handle_interrupt(
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/call.py", line 49, in _call_and_handle_interrupt
+    return trainer_fn(*args, **kwargs)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/trainer.py", line 630, in _fit_impl
+    self._run(model, ckpt_path=ckpt_path, weights_only=weights_only)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/trainer.py", line 1092, in _run
+    call._call_teardown_hook(self)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/call.py", line 149, in _call_teardown_hook
+    logger.finalize("success")
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/lightning_utilities/core/rank_zero.py", line 41, in wrapped_fn
+    return fn(*args, **kwargs)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/loggers/wandb.py", line 652, in finalize
+    self._scan_and_log_checkpoints(checkpoint_callback)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/loggers/wandb.py", line 682, in _scan_and_log_checkpoints
+    artifact.add_file(p, name="model.ckpt", policy=self.add_file_policy)
+TypeError: Artifact.add_file() got an unexpected keyword argument 'policy'
+Traceback (most recent call last):
+  File "/n/home03/sw958/project_1/phase_transitions/train.py", line 296, in <module>
+    main()
+  File "/n/home03/sw958/project_1/phase_transitions/train.py", line 289, in main
+    trainer.fit(model, train_dataloaders=train_loader, val_dataloaders=val_loader)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/trainer.py", line 584, in fit
+    call._call_and_handle_interrupt(
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/call.py", line 49, in _call_and_handle_interrupt
+    return trainer_fn(*args, **kwargs)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/trainer.py", line 630, in _fit_impl
+    self._run(model, ckpt_path=ckpt_path, weights_only=weights_only)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/trainer.py", line 1092, in _run
+    call._call_teardown_hook(self)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/trainer/call.py", line 149, in _call_teardown_hook
+    logger.finalize("success")
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/lightning_utilities/core/rank_zero.py", line 41, in wrapped_fn
+    return fn(*args, **kwargs)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/loggers/wandb.py", line 652, in finalize
+    self._scan_and_log_checkpoints(checkpoint_callback)
+  File "/n/home03/sw958/.conda/envs/spg/lib/python3.10/site-packages/pytorch_lightning/loggers/wandb.py", line 682, in _scan_and_log_checkpoints
+    artifact.add_file(p, name="model.ckpt", policy=self.add_file_policy)
+                                                                                      [3mtrain_acc_epoch: 0.985                                                                                                       
+[?25h

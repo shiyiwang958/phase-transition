@@ -1,0 +1,82 @@
+eps = 10^(-3);
+K = 3;
+vertices = IdentityMatrix[K];
+variance = 1;
+posterior = {0.5, 0.25, 0.25};
+SimplexGaussian[K_Integer] := Module[{c, d}, d = K;
+  c = ConstantArray[1/d, d];
+  Function[x, (2 Pi*variance)^(-d/2) Exp[-Norm[x - c]^2/(2*variance)]]]
+phi = SimplexGaussian[K];
+
+(*Define Velocity vectors F and F0*)
+Weight[x_, t_, i_] := Module[{e, x0, w0}, e = vertices[[i]];
+   x0 = x/(1 - t);
+   w0 = t/(1 - t);
+   Norm[e - x]*phi[x0 - w0*e]*
+    posterior[[i]]/
+     Sum[posterior[[j]]*phi[x0 - w0*vertices[[j]]], {j, 1, K}]];
+F[x_, y_, z_, t_] := 
+  Sum[Weight[{x, y, z}, t, i]*
+    Normalize[(vertices[[i]] - {x, y, z})], {i, 1, 3}];
+
+(*p_t(x):marginal density of the interpolant at x,time t.*)
+(*x0->(1-t)x0+t v_j has Jacobian (1-t)^K,so the density picks up (1-t)^\
+(-K).phi is evaluated at (x-t v_j)/(1-t).*)
+PtDensity[x_, t_] := (1 - t)^(-K)*
+   Sum[posterior[[j]]*phi[x/(1 - t) - (t/(1 - t))*vertices[[j]]], {j, 
+     1, K}];
+
+(*Autonomous drift:p_t-weighted time average of F,\
+normalized by occupancy Z(x)=Integral p_t(x) dt.*)
+F0[x_, y_, z_] := 
+  Module[{num, den}, 
+   num = NIntegrate[
+     PtDensity[{x, y, z}, t]*F[x, y, z, t], {t, 0, 1 - eps}];
+   den = NIntegrate[PtDensity[{x, y, z}, t], {t, 0, 1 - eps}];
+   If[den <= 10^(-300), {0, 0, 0}, num/den]];
+
+(*Define the Simplex Plotting Points*)
+vertices = IdentityMatrix[3];
+vertexLabels = 
+  Table[Text[
+    Style[Row[{Subscript["p", i], "=", 
+       NumberForm[posterior[[i]], {3, 2}]}], 14, Bold, Black, 
+     Background -> White], 
+    vertices[[i]] + 
+     0.08 Normalize[vertices[[i]] - Mean[vertices]]], {i, 1, 
+    Length[vertices]}];
+simplexGraphic = 
+  Graphics3D[{Opacity[0.25], LightBlue, Simplex[vertices], Black, 
+    Thick, Line[Append[vertices, vertices[[1]]]], vertexLabels}];
+barycenter = ConstantArray[1/K, K];
+
+u = Normalize[{1, -1, 0}];
+v = Normalize[{1, 1, -2}];
+
+simplexCirclePoints[nr_ : 20, ntheta_ : 80, r_ : Sqrt[variance]] := 
+  Flatten[Table[
+    barycenter + \[Rho] (Cos[\[Theta]] u + Sin[\[Theta]] v), {\[Rho], 
+     0, r, r/nr}, {\[Theta], 0, 2 Pi, 2 Pi/ntheta}], 1];
+
+(*Define Velocity Fields*)
+VelocityFieldOnSimplex[t_, nr_ : 8, ntheta_ : 30, scale_ : 1.0] := 
+  Graphics3D[
+   Table[With[{p = p0, vfield = F[p0[[1]], p0[[2]], p0[[3]], t]}, 
+     Arrow[{p, p + scale vfield}]], {p0, 
+     simplexCirclePoints[nr, ntheta]}]];
+
+MeanVelocityFieldOnSimplex[nr_ : 8, ntheta_ : 30, scale_ : 1.0] := 
+  Graphics3D[
+   Table[With[{p = p0, vfield = F0[p0[[1]], p0[[2]], p0[[3]]]}, 
+     Arrow[{p, p + scale vfield}]], {p0, 
+     simplexCirclePoints[nr, ntheta]}]];
+
+circleBoundary[r_ : Sqrt[variance]] := 
+  Graphics3D[{Red, Thick, 
+    Line[Table[
+      barycenter + r (Cos[\[Theta]] u + Sin[\[Theta]] v), {\[Theta], 
+       0, 2 Pi, 2 Pi/200}]]}];
+
+Show[simplexGraphic, circleBoundary[], MeanVelocityFieldOnSimplex[], 
+ AxesLabel -> {"x", "y", "z"}, PlotRange -> All, 
+ BoxRatios -> {1, 1, 1}]
