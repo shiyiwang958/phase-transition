@@ -26,11 +26,12 @@ class BasinClassifier(LightningModule):
         dropout: float = 0.0,
         lr: float = 1.0e-3,
         weight_decay: float = 1.0e-4,
+        use_multi_posterior: bool = False,
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
-        self.multiposterior = getattr(self.hparams.use_multiposterior, False)
-        if not self.mutliposterior:
+        self.multiposterior = bool(use_multi_posterior)
+        if not self.multiposterior:
             self.model = MLP_small(
                 input_dim=input_dim,
                 output_dim=output_dim,

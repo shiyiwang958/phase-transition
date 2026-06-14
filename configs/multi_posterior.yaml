@@ -1,5 +1,5 @@
 data:
-  dir: dataset/single_posterior/data
+  dir: dataset/multi_posterior/data
   use_multi_posterior: true
 
 model:

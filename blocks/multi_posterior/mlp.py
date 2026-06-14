@@ -30,10 +30,10 @@ class MLP_large(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(hidden_dim, hidden_dim),
             nn.GELU(),
-            nn.Dropout(),
+            nn.Dropout(dropout),
             nn.Linear(hidden_dim, hidden_dim),
             nn.GELU(),
-            nn.Dropout(),
+            nn.Dropout(dropout),
             nn.Linear(hidden_dim, output_dim)
         )
 

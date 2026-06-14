@@ -1,5 +1,6 @@
 data:
   dir: dataset/single_posterior/data
+  use_multi_posterior: false
 
 model:
   hidden_dim: 64

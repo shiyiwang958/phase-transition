@@ -92,6 +92,7 @@ def project_path(value: str | Path) -> Path:
 def flattened_defaults(config: dict[str, Any]) -> dict[str, Any]:
     return {
         "data_dir": project_path(config["data"]["dir"]),
+        "use_multi_posterior": bool(config["data"].get("use_multi_posterior", False)),
         "checkpoint_dir": project_path(config["logging"]["checkpoint_dir"]),
         "batch_size": config["training"]["batch_size"],
         "num_workers": config["training"]["num_workers"],
@@ -174,10 +175,17 @@ def parse_args() -> argparse.Namespace:
     wandb_group = parser.add_mutually_exclusive_group()
     wandb_group.add_argument("--wandb", dest="use_wandb", action="store_true", help="enable Weights & Biases logging")
     wandb_group.add_argument("--no-wandb", dest="use_wandb", action="store_false", help="disable Weights & Biases logging")
+    posterior_group = parser.add_mutually_exclusive_group()
+    posterior_group.add_argument("--multi-posterior", dest="use_multi_posterior", action="store_true", help="use the multi-posterior MLP")
+    posterior_group.add_argument("--single-posterior", dest="use_multi_posterior", action="store_false", help="use the single-posterior MLP")
     deterministic_group = parser.add_mutually_exclusive_group()
     deterministic_group.add_argument("--deterministic", dest="deterministic", action="store_true", help="request deterministic Lightning training")
     deterministic_group.add_argument("--no-deterministic", dest="deterministic", action="store_false", help="disable deterministic Lightning training")
-    parser.set_defaults(use_wandb=defaults["use_wandb"], deterministic=defaults["deterministic"])
+    parser.set_defaults(
+        use_wandb=defaults["use_wandb"],
+        use_multi_posterior=defaults["use_multi_posterior"],
+        deterministic=defaults["deterministic"],
+    )
     return parser.parse_args(remaining)
 
 
@@ -224,6 +232,7 @@ def main() -> None:
         dropout=args.dropout,
         lr=args.lr,
         weight_decay=args.weight_decay,
+        use_multi_posterior=args.use_multi_posterior,
     )
 
     logger: WandbLogger | bool
@@ -237,6 +246,7 @@ def main() -> None:
         logger.experiment.config.update(
             {
                 "data_dir": str(args.data_dir),
+                "use_multi_posterior": args.use_multi_posterior,
                 "input_dim": input_dim,
                 "output_dim": output_dim,
             },
