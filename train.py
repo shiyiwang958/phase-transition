@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train the single-posterior basin classifier."""
+"""Train the basin-attraction classifier."""
 
 from __future__ import annotations
 
@@ -94,6 +94,7 @@ def flattened_defaults(config: dict[str, Any]) -> dict[str, Any]:
         "data_dir": project_path(config["data"]["dir"]),
         "use_multi_posterior": bool(config["data"].get("use_multi_posterior", False)),
         "checkpoint_dir": project_path(config["logging"]["checkpoint_dir"]),
+        "model_type": str(config["model"].get("architecture", "mlp")).lower(),
         "batch_size": config["training"]["batch_size"],
         "num_workers": config["training"]["num_workers"],
         "max_epochs": config["training"]["max_epochs"],
@@ -154,14 +155,20 @@ def parse_args() -> argparse.Namespace:
     config_args, remaining = config_parser.parse_known_args()
     defaults = flattened_defaults(load_config(config_args.config))
 
-    parser = argparse.ArgumentParser(description="Train a basin-attraction MLP.")
+    parser = argparse.ArgumentParser(description="Train a basin-attraction classifier.")
     parser.add_argument("--config", type=Path, default=config_args.config, help="YAML config file")
     parser.add_argument("--data-dir", type=Path, default=defaults["data_dir"], help="directory containing train/val/test npz files")
     parser.add_argument("--checkpoint-dir", type=Path, default=defaults["checkpoint_dir"], help="checkpoint/log output directory")
     parser.add_argument("--batch-size", type=positive_int, default=defaults["batch_size"], help="batch size")
     parser.add_argument("--num-workers", type=int, default=defaults["num_workers"], help="DataLoader workers")
     parser.add_argument("--max-epochs", type=positive_int, default=defaults["max_epochs"], help="maximum training epochs")
-    parser.add_argument("--hidden-dim", type=positive_int, default=defaults["hidden_dim"], help="MLP hidden dimension")
+    parser.add_argument(
+        "--model-type",
+        choices=("mlp", "transformer"),
+        default=defaults["model_type"],
+        help="model architecture",
+    )
+    parser.add_argument("--hidden-dim", type=positive_int, default=defaults["hidden_dim"], help="model hidden dimension")
     parser.add_argument("--dropout", type=dropout_probability, default=defaults["dropout"], help="dropout probability")
     parser.add_argument("--lr", type=nonnegative_float, default=defaults["lr"], help="AdamW learning rate")
     parser.add_argument("--weight-decay", type=nonnegative_float, default=defaults["weight_decay"], help="AdamW weight decay")
@@ -176,8 +183,18 @@ def parse_args() -> argparse.Namespace:
     wandb_group.add_argument("--wandb", dest="use_wandb", action="store_true", help="enable Weights & Biases logging")
     wandb_group.add_argument("--no-wandb", dest="use_wandb", action="store_false", help="disable Weights & Biases logging")
     posterior_group = parser.add_mutually_exclusive_group()
-    posterior_group.add_argument("--multi-posterior", dest="use_multi_posterior", action="store_true", help="use the multi-posterior MLP")
-    posterior_group.add_argument("--single-posterior", dest="use_multi_posterior", action="store_false", help="use the single-posterior MLP")
+    posterior_group.add_argument(
+        "--multi-posterior",
+        dest="use_multi_posterior",
+        action="store_true",
+        help="use the multi-posterior classifier",
+    )
+    posterior_group.add_argument(
+        "--single-posterior",
+        dest="use_multi_posterior",
+        action="store_false",
+        help="use the single-posterior classifier",
+    )
     deterministic_group = parser.add_mutually_exclusive_group()
     deterministic_group.add_argument("--deterministic", dest="deterministic", action="store_true", help="request deterministic Lightning training")
     deterministic_group.add_argument("--no-deterministic", dest="deterministic", action="store_false", help="disable deterministic Lightning training")
@@ -233,6 +250,7 @@ def main() -> None:
         lr=args.lr,
         weight_decay=args.weight_decay,
         use_multi_posterior=args.use_multi_posterior,
+        model_type=args.model_type,
     )
 
     logger: WandbLogger | bool
@@ -247,6 +265,7 @@ def main() -> None:
             {
                 "data_dir": str(args.data_dir),
                 "use_multi_posterior": args.use_multi_posterior,
+                "model_type": args.model_type,
                 "input_dim": input_dim,
                 "output_dim": output_dim,
             },

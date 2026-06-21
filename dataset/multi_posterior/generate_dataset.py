@@ -21,7 +21,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import vector_field as vf  # noqa: E402
 
 
-DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "data"
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "data_1000"
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,7 @@ class GenerationTask:
     """A chunk of points for one posterior distribution."""
 
     posterior_index: int
+    k: int
     posterior: np.ndarray
     indices: np.ndarray
     points: np.ndarray
@@ -41,6 +42,13 @@ def positive_int(value: str) -> int:
     parsed = int(value)
     if parsed <= 0:
         raise argparse.ArgumentTypeError("must be positive")
+    return parsed
+
+
+def dimension_int(value: str) -> int:
+    parsed = positive_int(value)
+    if parsed < 2:
+        raise argparse.ArgumentTypeError("must be at least 2")
     return parsed
 
 
@@ -69,15 +77,16 @@ def simplex_tangent_basis(k: int) -> np.ndarray:
     return basis[:, : k - 1]
 
 
-def sample_posteriors(*, num_posteriors: int, seed: int) -> np.ndarray:
+def sample_posteriors(*, k: int, num_posteriors: int, seed: int) -> np.ndarray:
     """Sample posterior vectors uniformly from the probability simplex."""
 
     rng = np.random.default_rng(seed)
-    return rng.dirichlet(np.ones(vf.K, dtype=float), size=num_posteriors)
+    return rng.dirichlet(np.ones(k, dtype=float), size=num_posteriors)
 
 
 def sample_simplex_plane_points(
     *,
+    k: int,
     num_samples: int,
     variance: float,
     seed: int,
@@ -85,13 +94,14 @@ def sample_simplex_plane_points(
     """Sample isotropic Gaussian points on the affine simplex plane."""
 
     rng = np.random.default_rng(seed)
-    basis = simplex_tangent_basis(vf.K)
+    basis = simplex_tangent_basis(k)
     coordinates = rng.normal(
         loc=0.0,
         scale=math.sqrt(variance),
-        size=(num_samples, vf.K - 1),
+        size=(num_samples, k - 1),
     )
-    points = vf.BARYCENTER[None, :] + coordinates @ basis.T
+    barycenter = np.full(k, 1.0 / float(k), dtype=float)
+    points = barycenter[None, :] + coordinates @ basis.T
     return points.astype(float, copy=False), basis
 
 
@@ -138,7 +148,7 @@ def split_indices(num_samples: int, workers: int, chunks_per_worker: int) -> lis
 def compute_chunk(task: GenerationTask) -> tuple[int, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Compute vectors, endpoints, and labels for one point chunk."""
 
-    vf.set_posterior(task.posterior)
+    vf.configure_dimension(task.k, posterior=task.posterior)
     nodes, weights = vf.quadrature_nodes(task.quadrature_order)
     vectors = np.empty_like(task.points)
     endpoints = np.empty_like(task.points)
@@ -161,6 +171,7 @@ def compute_chunk(task: GenerationTask) -> tuple[int, np.ndarray, np.ndarray, np
 def compute_dataset_for_posterior(
     *,
     posterior_index: int,
+    k: int,
     posterior: np.ndarray,
     points: np.ndarray,
     workers: int,
@@ -179,6 +190,7 @@ def compute_dataset_for_posterior(
     tasks = [
         GenerationTask(
             posterior_index=posterior_index,
+            k=k,
             posterior=posterior,
             indices=indices,
             points=points[indices],
@@ -228,6 +240,7 @@ def split_dataset(
 def write_npz_split(
     path: Path,
     *,
+    k: int,
     points: np.ndarray,
     vectors: np.ndarray,
     endpoints: np.ndarray,
@@ -238,7 +251,7 @@ def write_npz_split(
     posteriors: np.ndarray | None = None,
 ) -> None:
     features = np.concatenate([points, vectors], axis=1)
-    targets = np.eye(vf.K, dtype=np.float32)[labels]
+    targets = np.eye(k, dtype=np.float32)[labels]
     payload = {
         "points": points.astype(np.float32),
         "vectors": vectors.astype(np.float32),
@@ -259,9 +272,9 @@ def write_npz_split(
     np.savez_compressed(path, **payload)
 
 
-def label_counts_by_split(labels: np.ndarray, splits: dict[str, np.ndarray]) -> dict[str, list[int]]:
+def label_counts_by_split(labels: np.ndarray, splits: dict[str, np.ndarray], *, k: int) -> dict[str, list[int]]:
     return {
-        split_name: np.bincount(labels[indices], minlength=vf.K).astype(int).tolist()
+        split_name: np.bincount(labels[indices], minlength=k).astype(int).tolist()
         for split_name, indices in splits.items()
     }
 
@@ -287,6 +300,7 @@ def split_arrays(
 
 def write_mixed_npz_splits(
     *,
+    k: int,
     output_dir: Path,
     split_parts: dict[str, dict[str, list[np.ndarray]]],
     posteriors: np.ndarray,
@@ -314,6 +328,7 @@ def write_mixed_npz_splits(
 
         write_npz_split(
             output_dir / f"{split_name}.npz",
+            k=k,
             points=points,
             vectors=vectors,
             endpoints=endpoints,
@@ -323,7 +338,7 @@ def write_mixed_npz_splits(
         )
 
         split_counts[split_name] = int(len(labels))
-        split_label_counts[split_name] = np.bincount(labels, minlength=vf.K).astype(int).tolist()
+        split_label_counts[split_name] = np.bincount(labels, minlength=k).astype(int).tolist()
 
     return split_counts, split_label_counts
 
@@ -337,6 +352,7 @@ def write_json(path: Path, payload: dict[str, object]) -> None:
 def generate_one_posterior(
     *,
     posterior_index: int,
+    k: int,
     posterior: np.ndarray,
     output_dir: Path,
     samples_per_posterior: int,
@@ -350,11 +366,12 @@ def generate_one_posterior(
     steps: int,
     quadrature_order: int,
 ) -> tuple[dict[str, object], dict[str, dict[str, np.ndarray]]]:
-    vf.set_posterior(posterior)
+    vf.configure_dimension(k, posterior=posterior)
     posterior_dir = output_dir / f"posterior_{posterior_index:03d}"
     posterior_dir.mkdir(parents=True, exist_ok=True)
 
     points, basis = sample_simplex_plane_points(
+        k=k,
         num_samples=samples_per_posterior,
         variance=plane_variance,
         seed=seed,
@@ -363,6 +380,7 @@ def generate_one_posterior(
 
     vectors, endpoints, labels = compute_dataset_for_posterior(
         posterior_index=posterior_index,
+        k=k,
         posterior=posterior,
         points=points,
         workers=workers,
@@ -389,6 +407,7 @@ def generate_one_posterior(
     for split_name, arrays in split_data.items():
         write_npz_split(
             posterior_dir / f"{split_name}.npz",
+            k=k,
             points=arrays["points"],
             vectors=arrays["vectors"],
             endpoints=arrays["endpoints"],
@@ -397,13 +416,13 @@ def generate_one_posterior(
             posterior=posterior,
         )
 
-    counts = np.bincount(labels, minlength=vf.K)
+    counts = np.bincount(labels, minlength=k)
     split_counts = {split_name: int(len(indices)) for split_name, indices in splits.items()}
-    split_label_counts = label_counts_by_split(labels, splits)
+    split_label_counts = label_counts_by_split(labels, splits, k=k)
     metadata: dict[str, object] = {
         "posterior_index": posterior_index,
         "posterior": posterior.tolist(),
-        "k": vf.K,
+        "k": k,
         "num_samples": samples_per_posterior,
         "num_train_samples": split_counts["train"],
         "num_val_samples": split_counts["val"],
@@ -425,8 +444,8 @@ def generate_one_posterior(
         "val_frac": val_frac,
         "test_frac": 1.0 - train_frac - val_frac,
         "feature_layout": ["initial_point", "initial_vector"],
-        "feature_dim": 2 * vf.K,
-        "target_dim": vf.K,
+        "feature_dim": 2 * k,
+        "target_dim": k,
     }
     write_json(posterior_dir / "metadata.json", metadata)
     return metadata, split_data
@@ -435,6 +454,7 @@ def generate_one_posterior(
 def parse_args() -> argparse.Namespace:
     default_workers = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count() or 1))
     parser = argparse.ArgumentParser(description="Generate separate basin datasets for multiple posteriors.")
+    parser.add_argument("--k", type=dimension_int, default=vf.DEFAULT_K, help="ambient simplex dimension")
     parser.add_argument("--num-posteriors", type=positive_int, default=50, help="number of posterior vectors")
     parser.add_argument(
         "--samples-per-posterior",
@@ -444,6 +464,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--train-frac", type=fraction, default=0.8, help="fraction of samples written to train.npz")
     parser.add_argument("--val-frac", type=fraction, default=0.1, help="fraction of samples written to val.npz")
+    parser.add_argument("--num-unseen-val", type=int, default=10, help="number of posteriors for val not for training")
     parser.add_argument("--plane-variance", type=positive_float, default=1.0, help="Gaussian variance in the simplex plane")
     parser.add_argument("--seed", type=int, default=20240613, help="random seed")
     parser.add_argument("--workers", type=positive_int, default=default_workers, help="parallel CPU workers")
@@ -460,13 +481,14 @@ def main() -> None:
     if args.train_frac + args.val_frac > 1.0:
         raise SystemExit("--train-frac + --val-frac must be <= 1")
 
+    vf.configure_dimension(args.k)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    posteriors = sample_posteriors(num_posteriors=args.num_posteriors, seed=args.seed)
+    posteriors = sample_posteriors(k=args.k, num_posteriors=args.num_posteriors, seed=args.seed)
     np.save(args.output_dir / "posteriors.npy", posteriors.astype(np.float32))
 
     print(
-        f"Generating {args.num_posteriors} posterior dataset(s), "
+        f"Generating {args.num_posteriors} posterior dataset(s) in K={args.k}, "
         f"{args.samples_per_posterior} point(s) each, "
         f"train/val/test fractions {args.train_frac:g}/{args.val_frac:g}/{1.0 - args.train_frac - args.val_frac:g}, "
         f"with {args.workers} worker(s)."
@@ -489,6 +511,7 @@ def main() -> None:
         print(f"[{posterior_index + 1}/{args.num_posteriors}] posterior_{posterior_index:03d}: [{posterior_text}]")
         metadata, split_data = generate_one_posterior(
             posterior_index=posterior_index,
+            k=args.k,
             posterior=posterior,
             output_dir=args.output_dir,
             samples_per_posterior=args.samples_per_posterior,
@@ -527,6 +550,7 @@ def main() -> None:
         )
 
     mixed_split_counts, mixed_split_label_counts = write_mixed_npz_splits(
+        k=args.k,
         output_dir=args.output_dir,
         split_parts=split_parts,
         posteriors=posteriors,
@@ -534,7 +558,7 @@ def main() -> None:
     )
 
     root_metadata: dict[str, object] = {
-        "k": vf.K,
+        "k": args.k,
         "num_posteriors": args.num_posteriors,
         "samples_per_posterior": args.samples_per_posterior,
         "total_samples": args.num_posteriors * args.samples_per_posterior,
@@ -546,7 +570,7 @@ def main() -> None:
         "train_frac": args.train_frac,
         "val_frac": args.val_frac,
         "test_frac": 1.0 - args.train_frac - args.val_frac,
-        "posterior_distribution": "Dirichlet(alpha=[1, 1, 1])",
+        "posterior_distribution": f"Dirichlet(alpha=ones({args.k}))",
         "posteriors_file": "posteriors.npy",
         "mixed": True,
         "mixing_note": "Root train/val/test files concatenate per-posterior splits; per-posterior split files are also stored separately.",

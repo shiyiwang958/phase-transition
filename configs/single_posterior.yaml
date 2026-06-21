@@ -3,6 +3,7 @@ data:
   use_multi_posterior: false
 
 model:
+  architecture: mlp
   hidden_dim: 64
   dropout: 0.0
 

@@ -26,9 +26,13 @@ from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 
 EPS = 1.0e-3
-K = 3
-VARIANCE = 1.0
-POSTERIOR = np.array([0.6, 0.3, 0.1], dtype=float)
+DEFAULT_K = 3
+DEFAULT_VARIANCE = 1.0
+DEFAULT_POSTERIOR = np.array([0.6, 0.3, 0.1], dtype=float)
+
+K = DEFAULT_K
+VARIANCE = DEFAULT_VARIANCE
+POSTERIOR = DEFAULT_POSTERIOR.copy()
 VERTICES = np.eye(K, dtype=float)
 BARYCENTER = np.full(K, 1.0 / K, dtype=float)
 U = np.array([1.0, -1.0, 0.0], dtype=float) / math.sqrt(2.0)
@@ -46,15 +50,33 @@ class SectorTask:
     ntheta: int
     radius: float
     quadrature_order: int
+    k: int
+    variance: float
     posterior: np.ndarray
 
 
-def validate_posterior(values: Sequence[float] | np.ndarray) -> np.ndarray:
+def validate_dimension(value: int) -> int:
+    """Return a valid ambient simplex dimension."""
+
+    parsed = int(value)
+    if parsed < 2:
+        raise ValueError("ambient simplex dimension K must be at least 2")
+    return parsed
+
+
+def uniform_posterior(k: int) -> np.ndarray:
+    """Return the default posterior for non-3D configurations."""
+
+    return np.full(k, 1.0 / float(k), dtype=float)
+
+
+def validate_posterior(values: Sequence[float] | np.ndarray, *, k: int | None = None) -> np.ndarray:
     """Return a validated posterior probability vector."""
 
+    expected_k = K if k is None else validate_dimension(k)
     posterior = np.asarray(values, dtype=float)
-    if posterior.shape != (K,):
-        raise ValueError(f"posterior must have length {K}, got shape {posterior.shape}")
+    if posterior.shape != (expected_k,):
+        raise ValueError(f"posterior must have length {expected_k}, got shape {posterior.shape}")
     if not np.all(np.isfinite(posterior)):
         raise ValueError("posterior entries must be finite")
     if np.any(posterior < 0.0):
@@ -64,6 +86,40 @@ def validate_posterior(values: Sequence[float] | np.ndarray) -> np.ndarray:
         raise ValueError("posterior entries must sum to a positive value")
     posterior = posterior / total
     return posterior
+
+
+def configure_dimension(
+    k: int,
+    *,
+    posterior: Sequence[float] | np.ndarray | None = None,
+    variance: float | None = None,
+) -> np.ndarray:
+    """Configure the ambient dimension used by F0 evaluations."""
+
+    global K, VARIANCE, POSTERIOR, VERTICES, BARYCENTER, GAUSSIAN_NORM
+
+    new_k = validate_dimension(k)
+    new_variance = VARIANCE if variance is None else float(variance)
+    if not math.isfinite(new_variance) or new_variance <= 0.0:
+        raise ValueError("variance must be positive and finite")
+
+    if posterior is None:
+        if POSTERIOR.shape == (new_k,):
+            posterior_values = POSTERIOR
+        elif new_k == DEFAULT_K:
+            posterior_values = DEFAULT_POSTERIOR
+        else:
+            posterior_values = uniform_posterior(new_k)
+    else:
+        posterior_values = posterior
+
+    K = new_k
+    VARIANCE = new_variance
+    POSTERIOR = validate_posterior(posterior_values, k=K)
+    VERTICES = np.eye(K, dtype=float)
+    BARYCENTER = np.full(K, 1.0 / float(K), dtype=float)
+    GAUSSIAN_NORM = (2.0 * math.pi * VARIANCE) ** (-K / 2.0)
+    return POSTERIOR
 
 
 def set_posterior(values: Sequence[float] | np.ndarray) -> np.ndarray:
@@ -98,6 +154,9 @@ def simplex_circle_points_for_thetas(
     radius: float,
 ) -> np.ndarray:
     """Return points in the simplex plane for selected angular indices."""
+
+    if K != 3:
+        raise ValueError("simplex_circle_points_for_thetas only supports K=3")
 
     points: list[np.ndarray] = []
     rhos = np.linspace(0.0, radius, nr + 1)
@@ -166,7 +225,7 @@ def mean_velocity(point: np.ndarray, nodes: np.ndarray, weights: np.ndarray) -> 
 def compute_sector(task: SectorTask) -> tuple[np.ndarray, np.ndarray]:
     """Compute F0 arrows for one angular sector."""
 
-    set_posterior(task.posterior)
+    configure_dimension(task.k, posterior=task.posterior, variance=task.variance)
     nodes, weights = quadrature_nodes(task.quadrature_order)
     points = simplex_circle_points_for_thetas(
         task.theta_indices,
@@ -193,8 +252,14 @@ def compute_vector_field(
     workers: int,
     quadrature_order: int,
     posterior: np.ndarray | None = None,
+    k: int | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute all points and F0 vectors, parallelized by disk sectors."""
+
+    if k is not None:
+        configure_dimension(k)
+    if K != 3:
+        raise ValueError("compute_vector_field only supports K=3 because it samples a 2D disk for plotting")
 
     posterior_array = set_posterior(POSTERIOR if posterior is None else posterior)
     theta_chunks = split_theta_indices(ntheta, workers)
@@ -206,6 +271,8 @@ def compute_vector_field(
             ntheta=ntheta,
             radius=radius,
             quadrature_order=quadrature_order,
+            k=K,
+            variance=VARIANCE,
             posterior=posterior_array,
         )
         for index, chunk in enumerate(theta_chunks)
@@ -248,6 +315,9 @@ def draw_plot(
     dpi: int,
 ) -> None:
     """Draw the simplex, disk boundary, and combined vector field."""
+
+    if K != 3:
+        raise ValueError("draw_plot only supports K=3")
 
     fig = plt.figure(figsize=(9.5, 8.0), dpi=dpi)
     ax = fig.add_subplot(111, projection="3d")
@@ -315,9 +385,17 @@ def positive_int(value: str) -> int:
     return parsed
 
 
+def dimension_int(value: str) -> int:
+    parsed = positive_int(value)
+    if parsed < 2:
+        raise argparse.ArgumentTypeError("must be at least 2")
+    return parsed
+
+
 def parse_args() -> argparse.Namespace:
     default_workers = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count() or 1))
     parser = argparse.ArgumentParser(description="Plot the F0 vector field from vector_field.nb.")
+    parser.add_argument("--k", type=dimension_int, default=DEFAULT_K, help="ambient simplex dimension")
     parser.add_argument("--nr", type=positive_int, default=8, help="number of radial intervals")
     parser.add_argument("--ntheta", type=positive_int, default=30, help="number of angular sectors")
     parser.add_argument("--radius", type=float, default=math.sqrt(VARIANCE), help="disk radius in the simplex plane")
@@ -328,7 +406,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--posterior",
         nargs="+",
-        default=POSTERIOR.tolist(),
+        default=None,
         metavar="P",
         help="posterior probabilities, e.g. '--posterior 0.5 0.25 0.25' or '--posterior 0.5,0.25,0.25'",
     )
@@ -339,7 +417,11 @@ def parse_args() -> argparse.Namespace:
         help="output plot path",
     )
     args = parser.parse_args()
-    args.posterior = parse_posterior_values(args.posterior)
+    configure_dimension(args.k)
+    if args.posterior is None:
+        args.posterior = POSTERIOR
+    else:
+        args.posterior = parse_posterior_values(args.posterior)
     return args
 
 
@@ -352,6 +434,7 @@ def main() -> None:
         workers=args.workers,
         quadrature_order=args.quadrature_order,
         posterior=args.posterior,
+        k=args.k,
     )
     draw_plot(points, vectors, output=args.output, radius=args.radius, scale=args.scale, dpi=args.dpi)
     posterior_text = ", ".join(f"{value:.6g}" for value in POSTERIOR)

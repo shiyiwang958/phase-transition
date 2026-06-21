@@ -1,4 +1,4 @@
-"""Lightning module for single-posterior basin classification."""
+"""Lightning module for basin-attraction classification."""
 
 from __future__ import annotations
 
@@ -11,11 +11,14 @@ except ModuleNotFoundError:
     from pytorch_lightning import LightningModule
 
 from blocks.single_posterior import MLP_small
-from blocks.multi_posterior import MLP_large
+from blocks.multi_posterior import MLP_large, Transformer_large
+
+
+MODEL_TYPES = {"mlp", "transformer"}
 
 
 class BasinClassifier(LightningModule):
-    """Train an MLP to predict the attracting vertex from initial state features."""
+    """Train a classifier to predict the attracting vertex from initial state features."""
 
     def __init__(
         self,
@@ -27,11 +30,24 @@ class BasinClassifier(LightningModule):
         lr: float = 1.0e-3,
         weight_decay: float = 1.0e-4,
         use_multi_posterior: bool = False,
+        model_type: str = "mlp",
     ) -> None:
         super().__init__()
+        model_type = model_type.lower()
+        if model_type not in MODEL_TYPES:
+            raise ValueError(f"model_type must be one of {sorted(MODEL_TYPES)}, got {model_type!r}")
+
         self.save_hyperparameters()
         self.multiposterior = bool(use_multi_posterior)
-        if not self.multiposterior:
+        self.model_type = model_type
+        if model_type == "transformer":
+            self.model = Transformer_large(
+                input_dim=input_dim,
+                output_dim=output_dim,
+                hidden_dim=hidden_dim,
+                dropout=dropout,
+            )
+        elif not self.multiposterior:
             self.model = MLP_small(
                 input_dim=input_dim,
                 output_dim=output_dim,
@@ -45,7 +61,6 @@ class BasinClassifier(LightningModule):
                 hidden_dim=hidden_dim,
                 dropout=dropout,
             )
-
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         return self.model(features)

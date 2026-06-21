@@ -2,3 +2,5 @@
 *.py[cod]
 *$py.class
 wandb/
+logs/
+data_*/

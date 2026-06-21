@@ -16,26 +16,29 @@ class MLP_large(nn.Module):
         *,
         hidden_dim: int = 128,
         dropout: float = 0.0,
+        num_hidden_layers: int = 5,
     ) -> None:
         super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(input_dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim, output_dim)
-        )
+        layers = []
+
+        if num_hidden_layers == 0:
+            layers.append(nn.Linear(input_dim, output_dim))
+        else:
+            # first hidden layer
+            layers.append(nn.Linear(input_dim, hidden_dim))
+            layers.append(nn.GELU())
+            layers.append(nn.Dropout(dropout))
+
+            # additional hidden layers
+            for _ in range(num_hidden_layers - 1):
+                layers.append(nn.Linear(hidden_dim, hidden_dim))
+                layers.append(nn.GELU())
+                layers.append(nn.Dropout(dropout))
+
+            # output layer
+            layers.append(nn.Linear(hidden_dim, output_dim))
+
+        self.net = nn.Sequential(*layers)
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         return self.net(features)
